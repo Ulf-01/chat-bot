@@ -7,6 +7,7 @@ interface SidebarProps {
   appName: string;
   sessions: ChatSession[];
   activeSessionId: string | null;
+  itSupportContact?: string;
   onNewChat: () => void;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
@@ -30,6 +31,7 @@ export function Sidebar({
   appName,
   sessions,
   activeSessionId,
+  itSupportContact,
   onNewChat,
   onSelectSession,
   onDeleteSession,
@@ -155,7 +157,13 @@ export function Sidebar({
           )}
         </div>
 
-        <div className="border-t border-[var(--border-color)] p-3">
+        <div className="space-y-2 border-t border-[var(--border-color)] p-3">
+          {itSupportContact && (
+            <div className="rounded-lg bg-[var(--bg-subtle)]/70 px-3 py-2 text-[11px] leading-snug text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">แอดมิน / ผู้ดูแลระบบ</p>
+              <p className="mt-0.5 break-words">{itSupportContact}</p>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleClear}

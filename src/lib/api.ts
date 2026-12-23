@@ -12,7 +12,7 @@ export const FALLBACK_CONFIG: AppConfigResponse = {
     'สวัสดีครับ ผมคือ IT Assist Bot ผู้ช่วยตอบคำถามและช่วยแก้ปัญหาด้านเทคโนโลยี/ไอทีภายในองค์กร พิมพ์อาการที่พบหรือแนบรูปหน้าจอ Error ได้เลยครับ',
   privacyNotice:
     'โปรดหลีกเลี่ยงการส่งรหัสผ่าน, OTP, เลขบัตรประชาชน หรือข้อมูลความลับขององค์กรลงในแชท (ระบบนี้อยู่ในระยะทดลอง)',
-  itSupportContact: '',
+  itSupportContact: 'นายเสกสรร คงมี',
   limits: {
     ...DEFAULT_LIMITS,
     allowedImageMimeTypes: ALLOWED_IMAGE_MIME_TYPES,

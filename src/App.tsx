@@ -217,6 +217,7 @@ export default function App() {
           selectSession(id);
         }}
         onDeleteSession={deleteSession}
+        itSupportContact={config.itSupportContact}
         onClearAll={clearAllSessions}
       />
 
@@ -308,7 +309,7 @@ export default function App() {
                   </p>
                   {config.itSupportContact && (
                     <p className="mt-3 rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-secondary)]">
-                      <strong className="text-[var(--text-primary)]">ช่องทางติดต่อ IT Support:</strong>{' '}
+                      <strong className="text-[var(--text-primary)]">แอดมิน / ผู้ดูแลระบบ:</strong>{' '}
                       {config.itSupportContact}
                     </p>
                   )}

@@ -151,7 +151,7 @@ export function buildPublicConfig(config: RuntimeConfig): AppConfigResponse {
 export function buildSystemInstruction(config: RuntimeConfig): string {
   const safeAppName = config.appName.replace(/[\r\n]+/g, ' ');
   const contactBlock = config.itSupportContact
-    ? `หากแก้ปัญหาเบื้องต้นแล้วยังไม่สำเร็จ หรือจำเป็นต้องใช้สิทธิ์ผู้ดูแลระบบ ให้แนะนำผู้ใช้ติดต่อทีม IT Support ขององค์กรที่: ${config.itSupportContact.replace(/[\r\n]+/g, ' ')}`
+    ? `หากแก้ปัญหาเบื้องต้นแล้วยังไม่สำเร็จ หรือจำเป็นต้องใช้สิทธิ์ผู้ดูแลระบบ ให้แนะนำผู้ใช้ติดต่อแอดมิน / ทีม IT Support ขององค์กร: ${config.itSupportContact.replace(/[\r\n]+/g, ' ')}`
     : 'หากแก้ปัญหาเบื้องต้นแล้วยังไม่สำเร็จ หรือจำเป็นต้องใช้สิทธิ์ผู้ดูแลระบบ ให้แนะนำผู้ใช้ติดต่อทีม IT Support ขององค์กรพร้อมแจ้งรายละเอียดอาการและรูปหน้าจอ Error (โดยลบหรือเบลอข้อมูลสำคัญก่อนส่ง)';
 
   return [
