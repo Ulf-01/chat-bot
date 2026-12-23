@@ -1,5 +1,8 @@
 # IT Assist Bot
 
+> **ลิงก์เข้าใช้งานเว็บไซต์จริง (Live Demo):** https://chat-bot.deratik3.workers.dev
+> **ผู้จัดทำ / แอดมิน / ผู้ดูแลระบบ:** นายเสกสรร คงมี
+
 Responsive Web Chatbot สำหรับช่วยตอบคำถามทั่วไปและแก้ปัญหาด้านเทคโนโลยี/ไอทีภายในองค์กร ขับเคลื่อนด้วย **Google Gemini API** และออกแบบมาให้เก็บโค้ดบน **GitHub** พร้อม Deploy บน **Cloudflare Workers (Static Assets)** โดยซ่อน `GEMINI_API_KEY` ไว้ฝั่งเซิร์ฟเวอร์อย่างปลอดภัย
 
 ## ฟีเจอร์หลัก
