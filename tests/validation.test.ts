@@ -10,6 +10,7 @@ import {
 import {
   extractSseDataLines,
   extractTextFromGeminiChunk,
+  isRetriableUpstreamStatus,
   mapUpstreamError,
 } from '../worker/gemini.ts';
 import { isOriginAllowed, SlidingWindowRateLimiter } from '../worker/security.ts';
@@ -201,9 +202,9 @@ describe('SSE parser and Gemini error mapping', () => {
     assert.equal(second.events[0], '{"partial":true}');
   });
 
-  it('extracts text and handles blocked prompt feedback', () => {
+  it('extracts text, skips internal thought parts, and handles blocked prompt feedback', () => {
     const ok = extractTextFromGeminiChunk(
-      '{"candidates":[{"content":{"parts":[{"text":"ขั้นตอนที่ 1"}]}}]}'
+      '{"candidates":[{"content":{"parts":[{"text":"internal reasoning","thought":true},{"text":"ขั้นตอนที่ 1"}]}}]}'
     );
     assert.deepEqual(ok, { text: 'ขั้นตอนที่ 1', blocked: false });
 
@@ -213,10 +214,16 @@ describe('SSE parser and Gemini error mapping', () => {
     assert.deepEqual(blocked, { text: '', blocked: true });
   });
 
-  it('maps upstream HTTP statuses without leaking secrets', () => {
+  it('maps upstream HTTP statuses with safe status hints and without leaking secrets', () => {
     assert.equal(mapUpstreamError(429).code, 'RATE_LIMIT');
     assert.equal(mapUpstreamError(400).code, 'INVALID_INPUT');
     assert.equal(mapUpstreamError(403).code, 'CONFIG_ERROR');
+    assert.equal(mapUpstreamError(503).code, 'UPSTREAM_ERROR');
+    assert.match(mapUpstreamError(503).message, /503/);
     assert.equal(mapUpstreamError(500).code, 'UPSTREAM_ERROR');
+    assert.equal(isRetriableUpstreamStatus(503), true);
+    assert.equal(isRetriableUpstreamStatus(429), true);
+    assert.equal(isRetriableUpstreamStatus(400), false);
+    assert.equal(isRetriableUpstreamStatus(403), false);
   });
 });

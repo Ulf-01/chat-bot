@@ -18,6 +18,7 @@ interface GeminiChunkPayload {
     content?: {
       parts?: Array<{
         text?: string;
+        thought?: boolean;
       }>;
     };
     finishReason?: string;
@@ -62,7 +63,7 @@ export function buildGeminiRequestBody(
     contents,
     generationConfig: {
       temperature: 0.4,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 4096,
     },
   };
 }
@@ -107,6 +108,8 @@ export function extractTextFromGeminiChunk(rawJson: string): {
     const parts = candidate?.content?.parts ?? [];
     let text = '';
     for (const part of parts) {
+      // Skip internal model reasoning parts so users only receive the final answer.
+      if (part.thought === true) continue;
       if (typeof part.text === 'string') {
         text += part.text;
       }
@@ -124,25 +127,60 @@ export function mapUpstreamError(status: number): {
   if (status === 429) {
     return {
       code: 'RATE_LIMIT',
-      message: 'ขณะนี้มีผู้ใช้งานเกินโควตาของระบบ AI กรุณารอสักครู่แล้วลองส่งใหม่อีกครั้ง',
+      message: 'ขณะนี้มีผู้ใช้งานเกินโควตาของระบบ AI กรุณารอสักครู่แล้วลองส่งใหม่อีกครั้ง (429)',
     };
   }
   if (status === 400) {
     return {
       code: 'INVALID_INPUT',
-      message: 'ระบบ AI ไม่สามารถประมวลผลคำขอนี้ได้ กรุณาตรวจสอบข้อความหรือรูปภาพแล้วลองใหม่',
+      message: 'ระบบ AI ไม่สามารถประมวลผลคำขอนี้ได้ กรุณาตรวจสอบข้อความหรือรูปภาพแล้วลองใหม่ (400)',
     };
   }
   if (status === 401 || status === 403 || status === 404) {
     return {
       code: 'CONFIG_ERROR',
-      message: 'การตั้งค่าบริการ AI ยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+      message: `การตั้งค่าบริการ AI ยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ (${status})`,
+    };
+  }
+  if (status === 503) {
+    return {
+      code: 'UPSTREAM_ERROR',
+      message: 'ขณะนี้เซิร์ฟเวอร์ AI มีผู้ใช้งานหนาแน่นชั่วคราว กรุณารอสักครู่แล้วกดลองส่งใหม่อีกครั้ง (503)',
     };
   }
   return {
     code: 'UPSTREAM_ERROR',
-    message: 'บริการ AI ขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้งในภายหลัง',
+    message: `บริการ AI ขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้งในภายหลัง (${status})`,
   };
+}
+
+export function isRetriableUpstreamStatus(status: number): boolean {
+  return (
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    status === 404
+  );
+}
+
+function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export function formatSseEvent(event: ChatStreamEvent): string {
@@ -152,6 +190,7 @@ export function formatSseEvent(event: ChatStreamEvent): string {
 export interface StreamGeminiOptions {
   apiKey: string;
   model: string;
+  fallbackModels?: string[];
   chat: ChatRequestBody;
   systemInstruction: string;
   signal: AbortSignal;
@@ -161,48 +200,99 @@ export interface StreamGeminiOptions {
 export async function createGeminiSseResponse(
   options: StreamGeminiOptions
 ): Promise<Response> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    options.model
-  )}:streamGenerateContent?alt=sse`;
+  const modelsToTry = [
+    options.model,
+    ...(options.fallbackModels ?? []),
+  ].filter((m, idx, arr) => m.length > 0 && arr.indexOf(m) === idx);
 
-  let upstreamResponse: Response;
-  try {
-    upstreamResponse = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': options.apiKey,
-      },
-      body: JSON.stringify(
-        buildGeminiRequestBody(options.chat, options.systemInstruction)
-      ),
-      signal: options.signal,
-    });
-  } catch (err) {
-    options.onCleanup?.();
-    if (options.signal.aborted) {
-      return new Response(null, { status: 499 });
-    }
-    const isAbort = err instanceof Error && err.name === 'AbortError';
-    const message = isAbort
-      ? 'หมดเวลาการรอคำตอบจากระบบ AI กรุณาลองส่งใหม่อีกครั้ง'
-      : 'ไม่สามารถเชื่อมต่อบริการ AI ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง';
-    return new Response(
-      formatSseEvent({ type: 'error', code: 'UPSTREAM_ERROR', message }),
-      {
-        status: 502,
-        headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+  const requestBodyJson = JSON.stringify(
+    buildGeminiRequestBody(options.chat, options.systemInstruction)
+  );
+
+  let upstreamResponse: Response | null = null;
+  let lastStatus = 0;
+
+  for (let i = 0; i < modelsToTry.length; i += 1) {
+    const modelName = modelsToTry[i];
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:streamGenerateContent?alt=sse`;
+
+    // Retry transient overload on the primary model once before moving to fallback models.
+    const maxAttempts = i === 0 ? 2 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': options.apiKey,
+          },
+          body: requestBodyJson,
+          signal: options.signal,
+        });
+
+        if (res.ok && res.body) {
+          upstreamResponse = res;
+          break;
+        }
+
+        lastStatus = res.status;
+        // Release unread error body to avoid lingering connections on Workers.
+        await res.body?.cancel().catch(() => {});
+
+        if (!isRetriableUpstreamStatus(res.status)) {
+          options.onCleanup?.();
+          const mapped = mapUpstreamError(res.status);
+          return new Response(
+            formatSseEvent({ type: 'error', code: mapped.code, message: mapped.message }),
+            {
+              status: res.status === 429 ? 429 : 502,
+              headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+            }
+          );
+        }
+
+        // Wait briefly before retrying the same model on 503/500/504 (skip wait on 404/429).
+        if (attempt + 1 < maxAttempts && (res.status === 503 || res.status === 500 || res.status === 504)) {
+          await sleepWithAbort(450, options.signal);
+        } else if (res.status === 404) {
+          // Immediately jump to next fallback model if current model ID is unavailable.
+          break;
+        }
+      } catch (err) {
+        if (options.signal.aborted) {
+          options.onCleanup?.();
+          return new Response(null, { status: 499 });
+        }
+        const isLastTry = i === modelsToTry.length - 1 && attempt + 1 === maxAttempts;
+        if (isLastTry) {
+          options.onCleanup?.();
+          const isAbort = err instanceof Error && err.name === 'AbortError';
+          const message = isAbort
+            ? 'หมดเวลาการรอคำตอบจากระบบ AI กรุณาลองส่งใหม่อีกครั้ง'
+            : 'ไม่สามารถเชื่อมต่อบริการ AI ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง';
+          return new Response(
+            formatSseEvent({ type: 'error', code: 'UPSTREAM_ERROR', message }),
+            {
+              status: 502,
+              headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+            }
+          );
+        }
       }
-    );
+    }
+
+    if (upstreamResponse) break;
   }
 
-  if (!upstreamResponse.ok || !upstreamResponse.body) {
+  if (!upstreamResponse || !upstreamResponse.body) {
     options.onCleanup?.();
-    const mapped = mapUpstreamError(upstreamResponse.status);
+    const mapped = mapUpstreamError(lastStatus || 503);
     return new Response(
       formatSseEvent({ type: 'error', code: mapped.code, message: mapped.message }),
       {
-        status: upstreamResponse.status === 429 ? 429 : 502,
+        status: lastStatus === 429 ? 429 : 502,
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
       }
     );

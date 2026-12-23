@@ -1,8 +1,10 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "it-assist-bot",
+  "name": "chat-bot",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -11,6 +13,7 @@
   },
   "vars": {
     "GEMINI_MODEL": "gemini-3.8-flash",
+    "GEMINI_FALLBACK_MODELS": "gemini-3.5-flash-lite,gemini-3.6-flash",
     "APP_NAME": "IT Assist Bot",
     "IT_SUPPORT_CONTACT": "",
     "ALLOWED_ORIGINS": "",

@@ -5,6 +5,7 @@ export interface Env {
   ASSETS: Fetcher;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODELS?: string;
   APP_NAME?: string;
   IT_SUPPORT_CONTACT?: string;
   ALLOWED_ORIGINS?: string;
@@ -80,6 +81,7 @@ export const SUGGESTED_CATEGORIES: SuggestedCategory[] = [
 export interface RuntimeConfig {
   appName: string;
   model: string;
+  fallbackModels: string[];
   itSupportContact: string;
   allowedOrigins: string[];
   rateLimitPerMin: number;
@@ -89,6 +91,12 @@ export interface RuntimeConfig {
 export function getRuntimeConfig(env: Env): RuntimeConfig {
   const appName = (env.APP_NAME ?? '').trim().slice(0, 80) || 'IT Assist Bot';
   const model = (env.GEMINI_MODEL ?? '').trim() || 'gemini-3.8-flash';
+  const fallbackModels = (env.GEMINI_FALLBACK_MODELS ?? '')
+    .split(',')
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0 && m !== model)
+    .filter((m, idx, arr) => arr.indexOf(m) === idx)
+    .slice(0, 3);
   const itSupportContact = (env.IT_SUPPORT_CONTACT ?? '').trim().slice(0, 300);
   const allowedOrigins = (env.ALLOWED_ORIGINS ?? '')
     .split(',')
@@ -98,6 +106,7 @@ export function getRuntimeConfig(env: Env): RuntimeConfig {
   return {
     appName,
     model,
+    fallbackModels,
     itSupportContact,
     allowedOrigins,
     rateLimitPerMin: sanitizePositiveInt(env.RATE_LIMIT_PER_MIN, 15, 1, 120),

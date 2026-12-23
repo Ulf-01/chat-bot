@@ -117,6 +117,7 @@ app.post('/api/chat', async (c) => {
     const response = await createGeminiSseResponse({
       apiKey,
       model: config.model,
+      fallbackModels: config.fallbackModels,
       chat: validation.data,
       systemInstruction: buildSystemInstruction(config),
       signal: controller.signal,
